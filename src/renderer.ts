@@ -14,6 +14,14 @@ import { AttackTypeValue } from './interfaces/messageInterfaces';
 import type { GameConfig } from './interfaces/gameConfig';
 import { clamp, TAU } from './mathUtils';
 
+interface HealthBar {
+  x: number;
+  y: number;
+  width: number;
+  health: number;
+  maxHealth: number;
+}
+
 export class Renderer implements RenderingService {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly gameConfig: GameConfig;
@@ -25,6 +33,7 @@ export class Renderer implements RenderingService {
   private readonly animationController: AnimationController;
   private readonly time: Time;
   private readonly controls: ControlBindings;
+  private readonly healthBars: HealthBar[] = [];
 
   private readonly HEALTH_BAR_HEIGHT = 16;
   private readonly HEALTH_BAR_OFFSET_Y = 20;
@@ -91,6 +100,7 @@ export class Renderer implements RenderingService {
   }
 
   render(): void {
+    this.healthBars.length = 0;
     this.ctx.clearRect(0, 0, this.viewportManager.displayWidth, this.viewportManager.displayHeight);
     for (const entity of this.entityManager.getEntities()) {
       this.drawEntity(entity);
@@ -125,6 +135,10 @@ export class Renderer implements RenderingService {
           this.drawDeathOverlay();
         }
         break;
+    }
+
+    for (const bar of this.healthBars) {
+      this.drawHealthBar(bar);
     }
   }
 
@@ -171,7 +185,21 @@ export class Renderer implements RenderingService {
         this.drawEntity(subEntity, worldCenterX, worldCenterY, worldAngle);
       }
     }
-    this.drawEntityHealthBar(entity, canvasX - drawWidth / 2, canvasY - drawHeight / 2);
+
+    if (isPlayer) {
+      const player = this.gameStateManager.getPlayer(entity.id);
+      if (player) {
+        const scale = this.viewportManager.scale;
+        const width = (entity.width / 2) * scale;
+        this.healthBars.push({
+          x: canvasX - drawWidth / 2 + width / 2,
+          y: canvasY - drawHeight / 2 - this.HEALTH_BAR_OFFSET_Y * scale,
+          width,
+          health: player.health,
+          maxHealth: player.maxHealth,
+        });
+      }
+    }
   }
 
   private isPlayerEntity(entity: Entity): boolean {
@@ -352,22 +380,7 @@ export class Renderer implements RenderingService {
     this.ctx.restore();
   }
 
-  private drawEntityHealthBar(entity: Entity, canvasX: number, canvasY: number): void {
-    if (!this.isPlayerEntity(entity)) return;
-    const playerId = entity.id;
-
-    const player = this.gameStateManager.getPlayer(playerId);
-    if (!player) return;
-
-    const health = player.health;
-    const maxHealth = player.maxHealth;
-    const scale = this.viewportManager.scale;
-    const halfWidth = (entity.width / 2) * scale;
-    const centeredX = canvasX + halfWidth / 2;
-    this.drawHealthBar(centeredX, canvasY - this.HEALTH_BAR_OFFSET_Y * scale, halfWidth, health, maxHealth);
-  }
-
-  private drawHealthBar(x: number, y: number, width: number, health: number, maxHealth: number): void {
+  private drawHealthBar({ x, y, width, health, maxHealth }: HealthBar): void {
     const healthPercent = clamp(health / maxHealth, 0, 1);
     const scaledHeight = this.HEALTH_BAR_HEIGHT * this.viewportManager.scale;
     y = clamp(
