@@ -1,5 +1,7 @@
 import type { AttackType, AttackEntity } from './messageInterfaces';
 
+export type ApplyLocalDamage = (playerId: string, damage: number) => void;
+
 export interface AttackController {
   performMeleeAttack(): void;
   performProjectileAttack(): void;
@@ -9,6 +11,6 @@ export interface AttackController {
   getCooldownRemaining(attackType: AttackType): number;
   addAttack(entity: AttackEntity): void;
   getAttacks(): AttackEntity[];
-  update(): void;
+  update(applyLocalDamage?: ApplyLocalDamage): void;
   clear(): void;
 }

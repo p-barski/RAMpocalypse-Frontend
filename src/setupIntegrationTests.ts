@@ -69,6 +69,26 @@ function createStub2dContext(): CanvasRenderingContext2D {
   } as unknown as CanvasRenderingContext2D;
 }
 
+if (typeof globalThis.OffscreenCanvas === 'undefined') {
+  globalThis.OffscreenCanvas = class {
+    width: number;
+    height: number;
+
+    constructor(width: number, height: number) {
+      this.width = width;
+      this.height = height;
+    }
+
+    getContext() {
+      return createStub2dContext();
+    }
+
+    transferToImageBitmap(): ImageBitmap {
+      return { width: this.width, height: this.height, close: noop } as ImageBitmap;
+    }
+  } as unknown as typeof OffscreenCanvas;
+}
+
 const originalGetContext = HTMLCanvasElement.prototype.getContext;
 HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, contextId: string, options?: unknown) {
   if (contextId === '2d') {

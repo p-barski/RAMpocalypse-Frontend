@@ -6,7 +6,7 @@ import type { CommunicationService } from './interfaces/communicatonService';
 import type { Position, Vector2D } from './interfaces/messageInterfaces';
 import type { GameConfig } from './interfaces/gameConfig';
 import type { Time } from './interfaces/time';
-import { clamp } from './mathUtils';
+import { boundedPosition } from './localCombatGeometry';
 
 const DISTANCE_SQRT_LOOKUP: ReadonlyArray<number> = [1, 1, 1.41421356];
 
@@ -45,8 +45,7 @@ export class PlayerMovementController implements MovementController {
     const localPlayerState = this.gameStateManager.getPlayer(localPlayer.id);
     if (localPlayerState && !localPlayerState.isAlive) return;
 
-    let x = localPlayer.position.x;
-    let y = localPlayer.position.y;
+    const { x, y } = localPlayer.position;
     let velocityVector: Vector2D;
     if (this.isDashing) {
       const currentDashDurationMs = this.time.frameTimestamp - this.lastDashTime;
@@ -57,9 +56,6 @@ export class PlayerMovementController implements MovementController {
     } else {
       velocityVector = this.calculateVelocityVector(this.gameConfig.movementSpeed * this.time.deltaTime);
     }
-    x = this.clampToBoundary(x + velocityVector.x, localPlayer.width, this.gameConfig.gameWidth);
-    y = this.clampToBoundary(y + velocityVector.y, localPlayer.height, this.gameConfig.gameHeight);
-
     let angle = localPlayer.position.angle;
     if (this.inputHandler.isRotateLeftPressed()) {
       angle -= this.gameConfig.rotationSpeedRadPerSec * this.time.deltaTime;
@@ -67,11 +63,16 @@ export class PlayerMovementController implements MovementController {
     if (this.inputHandler.isRotateRightPressed()) {
       angle += this.gameConfig.rotationSpeedRadPerSec * this.time.deltaTime;
     }
-    const position: Position = { x, y, angle };
+    const position = boundedPosition(
+      { x: x + velocityVector.x, y: y + velocityVector.y, angle },
+      localPlayer,
+      this.gameConfig,
+    );
     this.entityManager.updateLocalPlayerPosition(position);
 
     const timeSinceLastUpdate = this.time.frameTimestamp - this.lastPositionUpdateTime;
-    const positionChanged = x !== this.lastPosition.x || y !== this.lastPosition.y || angle !== this.lastPosition.angle;
+    const positionChanged =
+      position.x !== this.lastPosition.x || position.y !== this.lastPosition.y || angle !== this.lastPosition.angle;
     if (timeSinceLastUpdate >= this.gameConfig.positionUpdateIntervalMs && positionChanged) {
       this.communicationService.updatePlayerPosition(position);
       this.lastPosition = position;
@@ -104,13 +105,9 @@ export class PlayerMovementController implements MovementController {
   }
 
   resetPositionTracking(): void {
+    this.isDashing = false;
     this.lastPosition = { x: -1, y: -1, angle: 0 };
     this.lastPositionUpdateTime = 0;
-  }
-
-  private clampToBoundary(position: number, entitySize: number, maxBoundary: number): number {
-    const halfSize = entitySize / 2;
-    return clamp(position, halfSize, maxBoundary - halfSize);
   }
 
   private calculateVelocityVector(multiplier: number): Vector2D {

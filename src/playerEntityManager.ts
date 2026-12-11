@@ -1,7 +1,8 @@
 import type { Arm, EntityManager } from './interfaces/entityManager';
 import type { SpriteManager } from './interfaces/spriteManager';
 import type { Entity } from './interfaces/entity';
-import type { Position, SpriteData, SubEntity } from './interfaces/messageInterfaces';
+import type { Player, Position, SpriteData, SubEntity } from './interfaces/messageInterfaces';
+import { invertBitmap } from './utils';
 
 export class PlayerEntityManager implements EntityManager {
   private readonly spriteManager: SpriteManager;
@@ -78,9 +79,15 @@ export class PlayerEntityManager implements EntityManager {
     this.localPlayerEntity.subEntities.push(weaponEntity);
   }
 
-  async updateLocalPlayerSubEntities(subEntities: SubEntity[]): Promise<void> {
+  async updateLocalPlayerAppearance(player: Player): Promise<void> {
+    const spriteData = player.spriteData;
+    const sprite = await this.spriteManager.getSpriteImage(spriteData);
+    this.localPlayerEntity.image = sprite;
+    this.localPlayerEntity.spriteData = spriteData;
+    this.localPlayerEntity.width = sprite.width * spriteData.scaleFactor;
+    this.localPlayerEntity.height = sprite.height * spriteData.scaleFactor;
     this.localPlayerEntity.subEntities = [];
-    for (const subEntity of subEntities) {
+    for (const subEntity of player.subEntities) {
       const entity = await this.createEntityInternal(
         subEntity.id,
         subEntity.position,
@@ -89,14 +96,6 @@ export class PlayerEntityManager implements EntityManager {
       );
       this.localPlayerEntity.subEntities.push(entity);
     }
-  }
-
-  async updateLocalPlayerSprite(spriteData: SpriteData): Promise<void> {
-    const sprite = await this.spriteManager.getSpriteImage(spriteData);
-    this.localPlayerEntity.image = sprite;
-    this.localPlayerEntity.spriteData = spriteData;
-    this.localPlayerEntity.width = sprite.width * spriteData.scaleFactor;
-    this.localPlayerEntity.height = sprite.height * spriteData.scaleFactor;
   }
 
   updateEntityPosition(id: string, position: Position): void {
@@ -116,8 +115,21 @@ export class PlayerEntityManager implements EntityManager {
     subEntities: SubEntity[] = [],
   ): Promise<void> {
     const entity = await this.createEntityInternal(id, position, spriteData, subEntities);
-    this.remoteEntities.set(id, entity);
-    this.entities.splice(this.entities.length - 1, 0, entity);
+    if (!entity) return;
+    this.addRemoteEntity(entity);
+  }
+
+  createLocalOpponent(id: string): Entity {
+    const copy = (entity: Entity, newId: string): Entity => ({
+      ...entity,
+      id: newId,
+      position: { ...entity.position },
+      image: invertBitmap(entity.image),
+      subEntities: entity.subEntities.map((child) => copy(child, child.id + '_' + id)),
+    });
+    const opponent = copy(this.localPlayerEntity, id);
+    this.addRemoteEntity(opponent);
+    return opponent;
   }
 
   removeRemoteEntity(id: string): void {
@@ -159,6 +171,11 @@ export class PlayerEntityManager implements EntityManager {
       const offsetX = Math.abs(weapon.position.x);
       weapon.position = { ...weapon.position, x: arm === 'right' ? offsetX : -offsetX };
     }
+  }
+
+  private addRemoteEntity(entity: Entity): void {
+    this.remoteEntities.set(entity.id, entity);
+    this.entities.splice(this.entities.length - 1, 0, entity);
   }
 
   private getWeapon(playerId: string): Entity | undefined {

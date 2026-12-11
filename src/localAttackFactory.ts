@@ -8,18 +8,20 @@ function generateAttackId(now: number = Date.now()): string {
 }
 
 export function getAttackPosition(player: Entity, sin?: number, cos?: number): Position {
-  const angle = player.position.angle;
-  sin = sin ?? Math.sin(angle);
-  cos = cos ?? Math.cos(angle);
-  const weapon = player.subEntities[0];
-  if (!weapon) {
-    return { x: player.position.x, y: player.position.y, angle: 0 };
-  }
-  // Weapon stays at its offset from the body and rotates around its bottom center, tip points where player faces
-  const weaponHalfHeight = weapon.height / 2;
+  const pivot = getWeaponPivot(player);
+  const weaponHeight = player.subEntities[0]?.height ?? 0;
   return {
-    x: player.position.x + weapon.position.x + weapon.height * sin,
-    y: player.position.y + weapon.position.y + weaponHalfHeight - weapon.height * cos,
+    x: pivot.x + weaponHeight * (sin ?? Math.sin(player.position.angle)),
+    y: pivot.y - weaponHeight * (cos ?? Math.cos(player.position.angle)),
+    angle: 0,
+  };
+}
+
+export function getWeaponPivot(player: Entity): Position {
+  const weapon = player.subEntities[0];
+  return {
+    x: player.position.x + (weapon?.position.x ?? 0),
+    y: player.position.y + (weapon ? weapon.position.y + weapon.height / 2 : 0),
     angle: 0,
   };
 }

@@ -1,3 +1,4 @@
+import type { Entity } from './entity';
 import type { Player } from './messageInterfaces';
 
 export type GameState = 'waiting' | 'matchmaking' | 'lobbyReady' | 'playing' | 'ended';
@@ -9,6 +10,7 @@ export interface StateManager {
   setWinnerId(winnerId: string): void;
   getPlayer(playerId: string): Player | undefined;
   addPlayer(player: Player): void;
+  createSandboxPlayer(entity: Entity): void;
   updatePlayerHealth(playerId: string, health: number, isAlive?: boolean): void;
   setPlayerDeathTime(playerId: string, deathTime: number | undefined): void;
   getPlayerDeathTime(playerId: string): number | undefined;

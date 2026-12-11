@@ -15,6 +15,7 @@ import {
   createMockInputHandler,
   MockGameConfig,
 } from './testHelpers/mocks';
+import { createTestLocalPlayerWithWeapon } from './testHelpers/entityTestFactories';
 import { GameTime } from './gameTime';
 
 describe('Game', () => {
@@ -39,6 +40,7 @@ describe('Game', () => {
       createMockAnimationController(),
       new GameTime(),
       { isOnlineMatch: false },
+      { start: vi.fn(), update: vi.fn(), onMeleeAttack: vi.fn(), applyDamage: vi.fn() },
       playerName,
     );
   }
@@ -52,7 +54,9 @@ describe('Game', () => {
     mockGameConfig = new MockGameConfig();
     mockGameConfig.spawnProtectionMs = 1000;
 
-    mockEntityManager.getLocalPlayerEntity.mockReturnValue({ id: 'local' } as Entity);
+    mockEntityManager.getLocalPlayerEntity.mockReturnValue(
+      createTestLocalPlayerWithWeapon({ x: 500, y: 400, angle: 0 }, 'local'),
+    );
 
     sut = createSut();
   });
@@ -127,7 +131,7 @@ describe('Game', () => {
       await sut.onGameEnded('remote');
       await vi.advanceTimersByTimeAsync(3000);
 
-      expect(mockEntityManager.showPlayer).toHaveBeenCalledWith('local', undefined);
+      expect(mockEntityManager.showPlayer).toHaveBeenCalledWith('local', { x: 500, y: 400, angle: 0 });
     });
 
     it('does not switch to the local sandbox if the player requeued from the end screen', async () => {

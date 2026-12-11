@@ -21,6 +21,7 @@ import type { AudioController } from './interfaces/audioController';
 import type { AnimationController } from './interfaces/animationController';
 import type { GameTime } from './gameTime';
 import type { GameSession } from './communicationServiceWrapperForLocalGameplay';
+import type { LocalDuelController } from './interfaces/localDuelController';
 import { sleepAsync } from './utils';
 
 export class Game implements CallbacksHandler {
@@ -37,6 +38,7 @@ export class Game implements CallbacksHandler {
   public readonly audioController: AudioController;
   public readonly animationController: AnimationController;
   public readonly time: GameTime;
+  public readonly localDuel: LocalDuelController;
   private isExplicitlyStopped = false;
   private animationFrameId: number | null = null;
   private playerName: string;
@@ -55,6 +57,7 @@ export class Game implements CallbacksHandler {
     animationController: AnimationController,
     time: GameTime,
     gameSession: GameSession,
+    localDuel: LocalDuelController,
     playerName: string = '',
   ) {
     this.gameConfig = gameConfig;
@@ -70,6 +73,7 @@ export class Game implements CallbacksHandler {
     this.audioController = audioController;
     this.animationController = animationController;
     this.time = time;
+    this.localDuel = localDuel;
     this.playerName = playerName;
     this.inputHandler.setup(this.handleAttackInput, this.movementController.dash, this.handleSwitchArmInput);
   }
@@ -103,16 +107,8 @@ export class Game implements CallbacksHandler {
     this.entityManager.showPlayer(localPlayer.id, localPlayer.position);
     this.animationController.resetWalkState(localPlayer.id);
     this.gameStateManager.reset();
-    this.gameStateManager.addPlayer({
-      id: localPlayer.id,
-      position: localPlayer.position,
-      spriteData: localPlayer.spriteData,
-      subEntities: localPlayer.subEntities,
-      health: 100,
-      maxHealth: 100,
-      isAlive: true,
-    });
-    this.gameStateManager.setWinnerId('');
+    this.gameStateManager.createSandboxPlayer(localPlayer);
+    this.localDuel.start();
     this.movementController.resetPositionTracking();
     this.gameStateManager.setGameState('playing');
   }
@@ -120,17 +116,14 @@ export class Game implements CallbacksHandler {
   async connect(): Promise<void> {
     const localPlayer = this.entityManager.getLocalPlayerEntity();
     const playerId = await this.communicationService.connect();
+    const playerState = this.gameStateManager.getPlayer(localPlayer.id);
+    for (const attack of this.attackController.getAttacks()) {
+      if (attack.ownerId === localPlayer.id) attack.ownerId = playerId;
+    }
     this.gameStateManager.removePlayer(localPlayer.id);
-    this.gameStateManager.addPlayer({
-      id: playerId,
-      position: localPlayer.position,
-      spriteData: localPlayer.spriteData,
-      subEntities: localPlayer.subEntities,
-      health: 100,
-      maxHealth: 100,
-      isAlive: true,
-    });
     this.entityManager.updateLocalPlayerId(playerId);
+    if (playerState) this.gameStateManager.addPlayer({ ...playerState, id: playerId });
+    else this.gameStateManager.createSandboxPlayer(localPlayer);
     if (this.playerName) {
       await this.communicationService.setPlayerName(this.playerName);
     }
@@ -201,23 +194,25 @@ export class Game implements CallbacksHandler {
       return;
     }
 
+    this.entityManager.clearRemoteEntities();
+    this.attackController.clear();
+    this.gameStateManager.reset();
     this.gameStateManager.setGameState('lobbyReady');
-    await sleepAsync(this.gameConfig.spawnProtectionMs);
     this.gameSession.isOnlineMatch = true;
 
     for (const player of players) {
       this.gameStateManager.addPlayer(player);
     }
 
+    await sleepAsync(this.gameConfig.spawnProtectionMs);
     this.entityManager.showPlayer(playerId, currentPlayer.position);
     this.animationController.resetWalkState(playerId);
-    await this.entityManager.updateLocalPlayerSprite(currentPlayer.spriteData);
-    await this.entityManager.updateLocalPlayerSubEntities(currentPlayer.subEntities);
+    await this.entityManager.updateLocalPlayerAppearance(currentPlayer);
 
     this.movementController.resetPositionTracking();
 
     for (const player of players) {
-      if (player.id !== playerId) {
+      if (player.id !== playerId && this.gameStateManager.getPlayer(player.id)) {
         await this.entityManager.createRemoteEntity(player.id, player.position, player.spriteData, player.subEntities);
         this.animationController.resetWalkState(player.id);
       }
@@ -278,6 +273,7 @@ export class Game implements CallbacksHandler {
       switch (attackEntity.type) {
         case AttackTypeValue.Melee:
           this.animationController.createMeleeAttackAnimation(attackEntity.ownerId);
+          if (!this.gameSession.isOnlineMatch) this.localDuel.onMeleeAttack(attackEntity);
           break;
         case AttackTypeValue.Projectile:
           this.animationController.createProjectileAttackAnimation(attackEntity.ownerId);
@@ -318,13 +314,13 @@ export class Game implements CallbacksHandler {
   onPlayerRespawned = async (playerId: string, position: Position): Promise<void> => {
     const player = this.gameStateManager.getPlayer(playerId);
     if (player) {
+      player.position = position;
       this.gameStateManager.updatePlayerHealth(playerId, player.maxHealth, true);
     }
     this.gameStateManager.setPlayerDeathTime(playerId, undefined);
     this.entityManager.showPlayer(playerId, position);
     this.entityManager.setWeaponArm(playerId, this.calculateArmPointingTowardsCenter(position));
     this.animationController.resetWalkState(playerId);
-    console.log('Player respawned:', { playerId, position });
   };
 
   onGameEnded = async (winnerId: string): Promise<void> => {
@@ -363,8 +359,10 @@ export class Game implements CallbacksHandler {
   private gameLoop(): void {
     this.time.update();
     if (this.gameStateManager.isPlaying()) {
-      this.attackController.update();
+      const local = !this.gameSession.isOnlineMatch;
+      this.attackController.update(local ? this.localDuel.applyDamage : undefined);
       this.movementController.update();
+      if (local) this.localDuel.update();
     }
     this.renderingService.render();
     this.animationFrameId = requestAnimationFrame(() => this.gameLoop());

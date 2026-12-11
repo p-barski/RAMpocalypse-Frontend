@@ -1,3 +1,4 @@
+import type { Entity } from './interfaces/entity';
 import type { Player } from './interfaces/messageInterfaces';
 import type { GameState, StateManager } from './interfaces/stateManager';
 
@@ -29,6 +30,11 @@ export class GameStateManager implements StateManager {
 
   addPlayer(player: Player): void {
     this.players.set(player.id, player);
+  }
+
+  createSandboxPlayer(entity: Entity): void {
+    const { id, position, spriteData, subEntities } = entity;
+    this.addPlayer({ id, position, spriteData, subEntities, health: 100, maxHealth: 100, isAlive: true });
   }
 
   updatePlayerHealth(playerId: string, health: number, isAlive?: boolean): void {

@@ -64,3 +64,18 @@ export function formatKeyLabel(key: string): string {
     }
   }
 }
+
+export function timestamp(): string {
+  const now = new Date();
+  return `${now.getHours()}:${now.getMinutes()}:${now.getSeconds()}.${now.getMilliseconds()}| `;
+}
+
+export function invertBitmap(bitmap: ImageBitmap): ImageBitmap {
+  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.filter = 'invert(100%)';
+  ctx.drawImage(bitmap, 0, 0);
+
+  return canvas.transferToImageBitmap();
+}

@@ -2,6 +2,7 @@ import { loadGameConfig } from './gameConfigLoader';
 import { PlayerAttackController } from './playerAttackController';
 import { PlayerEntityManager } from './playerEntityManager';
 import { Game } from './game';
+import { LocalDuel } from './localDuel';
 import { GameStateManager } from './gameStateManager';
 import { PlayerInputHandler } from './playerInputHandler';
 import { PlayerMovementController } from './playerMovementController';
@@ -138,6 +139,15 @@ export async function createGame(serverUrl: string, canvas: HTMLCanvasElement, s
     settings.controls,
   );
 
+  const localDuel = new LocalDuel(
+    gameConfig,
+    entityManager,
+    gameStateManager,
+    attackController,
+    movementController,
+    gameTime,
+    callbacksHandler,
+  );
   const game = new Game(
     gameConfig,
     communicationServiceWrapper,
@@ -152,6 +162,7 @@ export async function createGame(serverUrl: string, canvas: HTMLCanvasElement, s
     animationController,
     gameTime,
     gameSession,
+    localDuel,
     settings.playerName,
   );
   communicationServiceWrapper.attachLocalAttackBridge({
