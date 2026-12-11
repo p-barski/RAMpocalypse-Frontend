@@ -134,16 +134,18 @@ function Chat({
     }
 
     (async () => {
+      const chatHelp = 'To enable/disable chat press "Enter"';
       try {
         const response = await fetch(`${serverUrl}/api/globalChatHistory`);
         const messagesFromServer: ChatMessageServer[] = await response.json();
         const messages = messagesFromServer.map(convertChatMessageFromServer);
+        messages.push({ text: chatHelp, ownerName: '', timestamp: dateToChatTimestamp(new Date()) });
         setGlobalMessages(messages);
       } catch (error) {
         console.warn('Error occurred when requesting global chat history from the server', error);
         const timestamp = dateToChatTimestamp(new Date());
         const message: ChatMessage = { text: 'Could not load chat history.', ownerName: '', timestamp };
-        setGlobalMessages([message]);
+        setGlobalMessages([message, { text: chatHelp, ownerName: '', timestamp }]);
       }
     })();
 
