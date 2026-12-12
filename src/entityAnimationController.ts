@@ -18,8 +18,9 @@ interface WalkState {
 }
 
 export class EntityAnimationController implements AnimationController {
-  private readonly animations: Map<string, Animation> = new Map();
-  private readonly walkStates: Map<string, WalkState> = new Map();
+  // An entity may be removed before its last animation frame, and its ID can be reused.
+  private readonly animations = new WeakMap<Entity, Animation>();
+  private readonly walkStates = new WeakMap<Entity, WalkState>();
   private readonly gameConfig: GameConfig;
   private readonly entityManager: EntityManager;
   private readonly time: Time;
@@ -68,13 +69,12 @@ export class EntityAnimationController implements AnimationController {
     sweepKeyframes.push({ ...STEP_ZERO, percent: 1 });
 
     const animation: Animation = {
-      entity: weapon,
       durationMiliseconds: this.gameConfig.sharedAttackCooldownMs,
       looping: false,
       startTime: this.time.frameTimestamp,
       steps: this.toAnimationSteps(sweepKeyframes),
     };
-    this.animations.set(weapon.id, animation);
+    this.animations.set(weapon, animation);
   }
 
   createProjectileAttackAnimation(playerId: string): void {
@@ -91,13 +91,12 @@ export class EntityAnimationController implements AnimationController {
       { ...STEP_ZERO, percent: 1, position: { ...p0, y: 3 * fivePercentOfWeaponHeight } },
     ];
     const animation: Animation = {
-      entity: weapon,
       durationMiliseconds: this.gameConfig.sharedAttackCooldownMs,
       looping: false,
       startTime: this.time.frameTimestamp,
       steps,
     };
-    this.animations.set(weapon.id, animation);
+    this.animations.set(weapon, animation);
   }
   createSpecialAttackAnimation(playerId: string): void {
     this.createProjectileAttackAnimation(playerId);
@@ -123,26 +122,25 @@ export class EntityAnimationController implements AnimationController {
     });
 
     const animation: Animation = {
-      entity: weapon,
       durationMiliseconds: this.gameConfig.armSwitchDurationMs,
       looping: false,
       startTime: this.time.frameTimestamp,
       steps: this.toAnimationSteps(tossKeyframes),
       ignoresParentAngle: true,
     };
-    this.animations.set(weapon.id, animation);
+    this.animations.set(weapon, animation);
   }
 
   // parentAngle - angle of the frame animation offsets are expressed in, on top of entity's own angle
   getAnimatedEntity(entity: Entity, parentAngle = 0): Entity {
-    const animation = this.animations.get(entity.id);
+    const animation = this.animations.get(entity);
     if (animation === undefined) {
       return entity;
     }
     let animationProgressPercent = (this.time.frameTimestamp - animation.startTime) / animation.durationMiliseconds;
     if (animationProgressPercent >= 1) {
       if (!animation.looping) {
-        this.animations.delete(entity.id);
+        this.animations.delete(entity);
         return entity;
       }
       animationProgressPercent -= Math.trunc(animationProgressPercent);
@@ -206,7 +204,8 @@ export class EntityAnimationController implements AnimationController {
   }
 
   resetWalkState(entityId: string): void {
-    this.walkStates.delete(entityId);
+    const entity = this.entityManager.getEntityById(entityId);
+    if (entity) this.walkStates.delete(entity);
   }
 
   createExplosionAnimation(id: string): void {
@@ -217,20 +216,19 @@ export class EntityAnimationController implements AnimationController {
     }
 
     const animation: Animation = {
-      entity: entity,
       durationMiliseconds: this.gameConfig.explosionLifetimeMs,
       looping: false,
       startTime: this.time.frameTimestamp,
       steps: EXPLOSION_ANIMATION_STEPS,
     };
-    this.animations.set(id, animation);
+    this.animations.set(entity, animation);
   }
 
   private updateWalkState(player: Entity): WalkState {
-    let state = this.walkStates.get(player.id);
+    let state = this.walkStates.get(player);
     if (!state) {
       state = { x: player.position.x, y: player.position.y, lastMovedAt: -Infinity, phase: 0, intensity: 0 };
-      this.walkStates.set(player.id, state);
+      this.walkStates.set(player, state);
     }
 
     if (player.position.x !== state.x || player.position.y !== state.y) {

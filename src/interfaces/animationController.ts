@@ -8,7 +8,6 @@ export interface AnimationStep {
   scaling: number;
 }
 export interface Animation {
-  readonly entity: Entity;
   readonly durationMiliseconds: number;
   readonly looping: boolean;
   readonly steps: AnimationStep[];
