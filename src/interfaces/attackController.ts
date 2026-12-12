@@ -1,6 +1,6 @@
-import type { AttackType, AttackEntity } from './messageInterfaces';
+import type { AttackType, AttackEntity, Position } from './messageInterfaces';
 
-export type ApplyLocalDamage = (playerId: string, damage: number) => void;
+export type ApplyLocalDamage = (playerId: string, damage: number, projectileHit?: Position) => void;
 
 export interface AttackController {
   performMeleeAttack(): void;

@@ -83,8 +83,8 @@ export class LocalDuel implements LocalDuelController {
     const player = this.gameStateManager.getPlayer(id);
     if (!player?.isAlive) return;
     const health = Math.max(0, player.health - damage);
-    this.callbacks.onPlayerDamaged(id, damage, health);
     if (health === 0) this.callbacks.onPlayerDied(id);
+    else this.callbacks.onPlayerDamaged(id, damage, health);
   };
 
   onMeleeAttack(attack: AttackEntity): void {

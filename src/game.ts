@@ -101,6 +101,7 @@ export class Game implements CallbacksHandler {
   enterLocalSandbox(): void {
     this.gameSession.isOnlineMatch = false;
     this.entityManager.clearRemoteEntities();
+    this.renderingService.clearDamageParticles();
     this.attackController.clear();
     const localPlayer = this.entityManager.getLocalPlayerEntity();
     // In case of dying in a match before
@@ -195,6 +196,7 @@ export class Game implements CallbacksHandler {
     }
 
     this.entityManager.clearRemoteEntities();
+    this.renderingService.clearDamageParticles();
     this.attackController.clear();
     this.gameStateManager.reset();
     this.gameStateManager.setGameState('lobbyReady');
@@ -278,6 +280,9 @@ export class Game implements CallbacksHandler {
         case AttackTypeValue.Projectile:
           this.animationController.createProjectileAttackAnimation(attackEntity.ownerId);
           break;
+        case AttackTypeValue.ProjectileHit:
+          this.renderingService.spawnDamageParticle(attackEntity.currentPosition);
+          break;
         case AttackTypeValue.Special:
           this.animationController.createSpecialAttackAnimation(attackEntity.ownerId);
           break;
@@ -331,6 +336,11 @@ export class Game implements CallbacksHandler {
     });
   };
 
+  private applyLocalDamage = (playerId: string, damage: number, projectileHit?: Position): void => {
+    this.localDuel.applyDamage(playerId, damage);
+    if (projectileHit) this.renderingService.spawnDamageParticle(projectileHit);
+  };
+
   private handleAttackInput = (attackType: AttackType): void => {
     if (!this.gameStateManager.isPlaying()) return;
 
@@ -360,7 +370,7 @@ export class Game implements CallbacksHandler {
     this.time.update();
     if (this.gameStateManager.isPlaying()) {
       const local = !this.gameSession.isOnlineMatch;
-      this.attackController.update(local ? this.localDuel.applyDamage : undefined);
+      this.attackController.update(local ? this.applyLocalDamage : undefined);
       this.movementController.update();
       if (local) this.localDuel.update();
     }

@@ -47,7 +47,12 @@ export function distanceSquaredToHitbox(point: Vector2D, center: Vector2D, entit
   return xDiff * xDiff + yDiff * yDiff;
 }
 
-export function projectilePathIntersectsHitbox(pathStart: Vector2D, pathEnd: Vector2D, target: Entity): boolean {
+export function projectileHitPosition(
+  pathStart: Vector2D,
+  pathEnd: Vector2D,
+  target: Entity,
+  velocity: Vector2D,
+): Position | undefined {
   // Fractions 0 and 1 are the ends of this frame's path. Each axis narrows
   // the interval where the projectile can be inside the hitbox.
   let entryFraction = 0;
@@ -57,7 +62,7 @@ export function projectilePathIntersectsHitbox(pathStart: Vector2D, pathEnd: Vec
     const startOffsetFromCenter = pathStart[axis] - target.position[axis];
     const displacement = pathEnd[axis] - pathStart[axis];
     if (displacement === 0) {
-      if (Math.abs(startOffsetFromCenter) > halfExtent) return false;
+      if (Math.abs(startOffsetFromCenter) > halfExtent) return;
       continue;
     }
 
@@ -67,7 +72,12 @@ export function projectilePathIntersectsHitbox(pathStart: Vector2D, pathEnd: Vec
     entryFraction = Math.max(entryFraction, Math.min(fractionAtLowerBound, fractionAtUpperBound));
     exitFraction = Math.min(exitFraction, Math.max(fractionAtLowerBound, fractionAtUpperBound));
   }
-  return entryFraction <= exitFraction;
+  if (entryFraction > exitFraction) return;
+  return {
+    x: pathStart.x + (pathEnd.x - pathStart.x) * entryFraction,
+    y: pathStart.y + (pathEnd.y - pathStart.y) * entryFraction,
+    angle: Math.atan2(-velocity.x, velocity.y),
+  };
 }
 
 export function meleeSwingReachesHitbox(

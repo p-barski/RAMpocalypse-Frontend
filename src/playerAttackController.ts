@@ -9,7 +9,7 @@ import type { AttackType, AttackEntity, SpriteData, Vector2D } from './interface
 import { AttackTypeValue } from './interfaces/messageInterfaces';
 import {
   distanceSquaredToHitbox,
-  projectilePathIntersectsHitbox,
+  projectileHitPosition,
   calculateExplosionPosition,
 } from './localCombatGeometry';
 import type { AnimationController } from './interfaces/animationController';
@@ -188,8 +188,9 @@ export class PlayerAttackController implements AttackController {
       const entity = this.entityManager.getEntityById(player.id);
       if (!entity) continue;
       if (applyLocalDamage) {
-        if (!projectilePathIntersectsHitbox(from, to, entity)) continue;
-        applyLocalDamage(player.id, this.gameConfig.projectileDamage);
+        const hit = projectileHitPosition(from, to, entity, attack.velocityVector);
+        if (!hit) continue;
+        applyLocalDamage(player.id, this.gameConfig.projectileDamage, hit);
       } else {
         if (distanceSquaredToHitbox(to, entity.position, entity) > 0) continue;
         this.communicationService.projectileHitPlayer(attack.id, player.id);

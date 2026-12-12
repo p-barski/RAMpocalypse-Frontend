@@ -14,11 +14,21 @@ describe('local duel', () => {
   let bot: Entity;
   let player: Entity;
   let server: MockServer;
+  let ctx: CanvasRenderingContext2D;
+  const damageSprite = { width: 80, height: 106 } as ImageBitmap;
   let nextFrame: FrameRequestCallback;
 
   function frame(ms = 16) {
     vi.advanceTimersByTime(ms);
     nextFrame(performance.now());
+  }
+
+  function trackDamageDraws() {
+    const translate = vi.spyOn(ctx, 'translate');
+    const rotate = vi.spyOn(ctx, 'rotate');
+    const draw = vi.spyOn(ctx, 'drawImage');
+    const getDamageSprites = () => draw.mock.calls.filter(([image]) => image === damageSprite);
+    return { translate, rotate, draw, getDamageSprites };
   }
 
   beforeEach(async () => {
@@ -29,10 +39,14 @@ describe('local duel', () => {
       return 1;
     });
     server = createMockServer('http://localhost:5027');
-    vi.spyOn(SpriteLoader.prototype, 'getSpriteImage').mockImplementation(
-      async (data) => ({ width: data.width, height: data.height }) as ImageBitmap,
+    vi.spyOn(SpriteLoader.prototype, 'getSpriteImage').mockImplementation(async (data) =>
+      data.url === '/app/damage.png' ? damageSprite : ({ width: data.width, height: data.height } as ImageBitmap),
     );
-    game = await createGame(server.serverUrl, document.createElement('canvas'), DEFAULT_GAME_SETTINGS);
+    const canvas = document.createElement('canvas');
+    ctx = canvas.getContext('2d')!;
+    vi.spyOn(canvas, 'getContext').mockReturnValue(ctx);
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1920, 1080));
+    game = await createGame(server.serverUrl, canvas, DEFAULT_GAME_SETTINGS);
     game.enterLocalSandbox();
     game.start();
     await game.connect();
@@ -125,11 +139,74 @@ describe('local duel', () => {
     });
   });
 
+  it('anchors one damage sprite at the projectile entry point for 50 ms on a hit', () => {
+    bot.position = { x: 700, y: 450, angle: 0 };
+    game.gameStateManager.updatePlayerHealth(bot.id, game.gameConfig.projectileDamage);
+    const { translate, rotate, draw, getDamageSprites } = trackDamageDraws();
+    const [projectile] = createProjectileAttack(player, game.gameConfig, game.time.frameTimestamp);
+    const left = bot.position.x - bot.width / 2;
+    projectile.currentPosition = { x: left - 5, y: 460, angle: 0 };
+    projectile.velocityVector = { x: 800, y: 0, angle: 0 };
+    game.applyAttackPerformedEffects([projectile]);
+    frame();
+    expect(game.gameStateManager.getPlayer(bot.id)?.isAlive).toBe(false);
+    expect(translate).toHaveBeenLastCalledWith(left, 460);
+    expect(rotate).toHaveBeenLastCalledWith(-Math.PI / 2);
+    expect(getDamageSprites()).toEqual([[damageSprite, -40, -106, 80, 106]]);
+    draw.mockClear();
+    frame(49);
+    expect(getDamageSprites()).toHaveLength(1);
+    draw.mockClear();
+    frame(1);
+    expect(getDamageSprites()).toHaveLength(0);
+  });
+
+  it('ignores server damage and death notifications without projectile impacts', () => {
+    game.gameSession.isOnlineMatch = true;
+    const { getDamageSprites } = trackDamageDraws();
+    server.hub.emit('PlayerDamaged', player.id, 10, 90);
+    server.hub.emit('PlayerDied', bot.id);
+    frame();
+    expect(getDamageSprites()).toHaveLength(0);
+  });
+
+  it('keeps overlapping server projectile hits at their own positions until each expires', () => {
+    game.gameSession.isOnlineMatch = true;
+    const { translate, rotate, draw, getDamageSprites } = trackDamageDraws();
+    const [projectile] = createProjectileAttack(player, game.gameConfig, game.time.frameTimestamp);
+    const hit = { ...projectile, type: AttackTypeValue.ProjectileHit };
+    server.hub.emit('AttackPerformed', [{ ...hit, currentPosition: { x: 750, y: 520, angle: -Math.PI / 2 } }]);
+    server.hub.emit('PlayerDamaged', player.id, 15, 85);
+    frame(20);
+    server.hub.emit('AttackPerformed', [
+      { ...hit, id: 'second', currentPosition: { x: 420, y: 90, angle: Math.PI / 2 } },
+    ]);
+    server.hub.emit('PlayerDied', bot.id);
+    draw.mockClear();
+    frame(29);
+    expect(getDamageSprites()).toHaveLength(2);
+    expect(translate.mock.calls.slice(-2)).toEqual([
+      [750, 520],
+      [420, 90],
+    ]);
+    expect(rotate.mock.calls.slice(-2)).toEqual([[-Math.PI / 2], [Math.PI / 2]]);
+    draw.mockClear();
+    frame(1);
+    expect(getDamageSprites()).toHaveLength(1);
+    expect(translate).toHaveBeenLastCalledWith(420, 90);
+    draw.mockClear();
+    frame(20);
+    expect(getDamageSprites()).toHaveLength(0);
+  });
+
   it('resolves melee damage once and respawns a defeated bot after exactly three seconds', () => {
     const tip = getAttackPosition(player);
     bot.position = { x: tip.x, y: tip.y - bot.height / 2 - 10, angle: 0 };
     game.gameStateManager.updatePlayerHealth(bot.id, game.gameConfig.meleeDamage);
+    const { getDamageSprites } = trackDamageDraws();
     game.attackController.performMeleeAttack();
+    frame(0);
+    expect(getDamageSprites()).toHaveLength(0);
     expect(game.entityManager.getEntities()).not.toContain(bot);
     frame(2999);
     expect(game.gameStateManager.getPlayer(bot.id)?.isAlive).toBe(false);
@@ -153,17 +230,21 @@ describe('local duel', () => {
     expect(bot.position.y).not.toBe(500);
   });
 
-  it('applies projectile and explosion damage locally', () => {
+  it('shows damage sprite for local projectile damage and none for explosion damage', () => {
+    const { getDamageSprites, draw } = trackDamageDraws();
     const [shot] = createProjectileAttack(player, game.gameConfig, game.time.frameTimestamp);
     shot.currentPosition = { ...bot.position };
     game.applyAttackPerformedEffects([shot]);
     frame();
     expect(game.gameStateManager.getPlayer(bot.id)?.health).toBe(100 - game.gameConfig.projectileDamage);
+    expect(getDamageSprites()).toHaveLength(1);
+    draw.mockClear();
     const [special] = createSpecialAttack(player, game.gameConfig, game.time.frameTimestamp);
     special.currentPosition = { ...bot.position };
     special.velocityVector = { x: 0, y: 0, angle: 0 };
     game.applyAttackPerformedEffects([special]);
     frame(special.lifetime);
+    expect(getDamageSprites()).toHaveLength(0);
     expect(game.gameStateManager.getPlayer(bot.id)?.health).toBe(
       100 - game.gameConfig.projectileDamage - game.gameConfig.specialDamage,
     );

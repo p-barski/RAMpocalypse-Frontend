@@ -86,7 +86,10 @@ export async function createGame(serverUrl: string, canvas: HTMLCanvasElement, s
   for (const [_, spriteData] of attackSprites) {
     spriteManager.getSpriteImage(spriteData);
   }
-  const localPlayerSprite = await spriteManager.getSpriteImage(playerSpriteData);
+  const [localPlayerSprite, damageSprite] = await Promise.all([
+    spriteManager.getSpriteImage(playerSpriteData),
+    spriteManager.getSpriteImage({ url: '/app/damage.png', width: 80, height: 106, scaleFactor: 1, opacity: 1 }),
+  ]);
   const localPlayerPosition = { x: gameConfig.gameWidth / 2, y: gameConfig.gameHeight / 2, angle: 0 };
   const entityManager = new PlayerEntityManager(
     spriteManager,
@@ -137,6 +140,7 @@ export async function createGame(serverUrl: string, canvas: HTMLCanvasElement, s
     animationController,
     gameTime,
     settings.controls,
+    damageSprite,
   );
 
   const localDuel = new LocalDuel(

@@ -9,7 +9,7 @@ import type { Time } from './interfaces/time';
 import type { ControlBindings } from './gameSettings';
 import { formatKeyLabel } from './utils';
 import type { Entity } from './interfaces/entity';
-import type { AttackType } from './interfaces/messageInterfaces';
+import type { AttackType, Position } from './interfaces/messageInterfaces';
 import { AttackTypeValue } from './interfaces/messageInterfaces';
 import type { GameConfig } from './interfaces/gameConfig';
 import { clamp, TAU } from './mathUtils';
@@ -34,6 +34,9 @@ export class Renderer implements RenderingService {
   private readonly time: Time;
   private readonly controls: ControlBindings;
   private readonly healthBars: HealthBar[] = [];
+  private readonly damageSprite: ImageBitmap;
+  private readonly damageParticles: (Position & { expiresAt: number })[] = [];
+  private readonly DAMAGE_LIFETIME_MS = 50;
 
   private readonly HEALTH_BAR_HEIGHT = 16;
   private readonly HEALTH_BAR_OFFSET_Y = 20;
@@ -86,6 +89,7 @@ export class Renderer implements RenderingService {
     animationController: AnimationController,
     time: Time,
     controls: ControlBindings,
+    damageSprite: ImageBitmap,
   ) {
     this.ctx = ctx;
     this.entityManager = entityManager;
@@ -97,6 +101,15 @@ export class Renderer implements RenderingService {
     this.time = time;
     this.gameConfig = gameConfig;
     this.controls = controls;
+    this.damageSprite = damageSprite;
+  }
+
+  spawnDamageParticle(hit: Position): void {
+    this.damageParticles.push({ ...hit, expiresAt: this.time.frameTimestamp + this.DAMAGE_LIFETIME_MS });
+  }
+
+  clearDamageParticles(): void {
+    this.damageParticles.length = 0;
   }
 
   render(): void {
@@ -105,6 +118,8 @@ export class Renderer implements RenderingService {
     for (const entity of this.entityManager.getEntities()) {
       this.drawEntity(entity);
     }
+
+    this.drawDamageParticles();
 
     // Clip sprites outside of playable area
     this.ctx.fillStyle = this.COLOR_BACKGROUND;
@@ -139,6 +154,23 @@ export class Renderer implements RenderingService {
 
     for (const bar of this.healthBars) {
       this.drawHealthBar(bar);
+    }
+  }
+
+  private drawDamageParticles(): void {
+    const viewport = this.viewportManager;
+    while (this.damageParticles.length && this.damageParticles[0].expiresAt <= this.time.frameTimestamp) {
+      this.damageParticles.shift();
+    }
+    for (const { x, y, angle } of this.damageParticles) {
+      this.drawImageToCanvas(
+        this.damageSprite,
+        viewport.gameToCanvasX(x),
+        viewport.gameToCanvasY(y),
+        viewport.scale,
+        angle,
+        1,
+      );
     }
   }
 
@@ -344,14 +376,21 @@ export class Renderer implements RenderingService {
     this.ctx.restore();
   }
 
-  private drawImageToCanvas(image: ImageBitmap, centerX: number, centerY: number, scale: number, angle: number): void {
+  private drawImageToCanvas(
+    image: ImageBitmap,
+    x: number,
+    y: number,
+    scale: number,
+    angle: number,
+    anchorY = 0.5,
+  ): void {
     const drawWidth = Math.round(image.width * scale);
     const drawHeight = Math.round(image.height * scale);
 
     this.ctx.save();
-    this.ctx.translate(centerX, centerY);
+    this.ctx.translate(x, y);
     this.ctx.rotate(angle);
-    this.ctx.drawImage(image, -drawWidth / 2, -drawHeight / 2, drawWidth, drawHeight);
+    this.ctx.drawImage(image, -drawWidth / 2, -drawHeight * anchorY, drawWidth, drawHeight);
     this.ctx.restore();
   }
 

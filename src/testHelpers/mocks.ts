@@ -173,6 +173,8 @@ export function createMockAttackController(): Mocked<AttackController> {
 export function createMockRenderingService(): Mocked<RenderingService> {
   return {
     render: vi.fn(),
+    spawnDamageParticle: vi.fn(),
+    clearDamageParticles: vi.fn(),
   };
 }
 
