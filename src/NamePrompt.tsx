@@ -8,9 +8,10 @@ export interface NamePromptProps {
   settings: GameSettings;
   gameRef: RefObject<Game | null>;
   maxNameLength?: number;
+  onNameSaved?: () => void;
 }
 
-function NamePrompt({ settings, gameRef, maxNameLength }: NamePromptProps) {
+function NamePrompt({ settings, gameRef, maxNameLength, onNameSaved }: NamePromptProps) {
   const [open, setOpen] = useState(!settings.playerName);
   const [value, setValue] = useState('');
 
@@ -21,6 +22,7 @@ function NamePrompt({ settings, gameRef, maxNameLength }: NamePromptProps) {
     saveSettings(settings);
     gameRef.current?.setPlayerName(name);
     setOpen(false);
+    onNameSaved?.();
   };
 
   const handleSave = () => {
@@ -40,7 +42,10 @@ function NamePrompt({ settings, gameRef, maxNameLength }: NamePromptProps) {
           value={value}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') handleSave();
+            if (e.key === 'Enter') {
+              e.stopPropagation();
+              handleSave();
+            }
           }}
           placeholder="Enter a name..."
           autoFocus

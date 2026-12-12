@@ -89,7 +89,12 @@ function App() {
         openSettingsRef={openSettingsRef}
         maxNameLength={gameConfig?.maxNameLength}
       />
-      <NamePrompt settings={settings} gameRef={gameRef} maxNameLength={gameConfig?.maxNameLength} />
+      <NamePrompt
+        settings={settings}
+        gameRef={gameRef}
+        maxNameLength={gameConfig?.maxNameLength}
+        onNameSaved={() => canvasRef.current?.focus()}
+      />
       <Chat
         canvasRef={canvasRef}
         serverUrl={serverUrl}

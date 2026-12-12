@@ -19,6 +19,25 @@ describe('App integration tests', () => {
     if (app) cleanup(app);
   });
 
+  it("Canvas is focused after picking user's name", async () => {
+    app = await renderApp();
+
+    fireEvent.change(screen.getByPlaceholderText('Enter a name...'), { target: { value: 'Player 1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(document.querySelector('canvas')).toHaveFocus();
+  });
+
+  it('focuses the canvas without opening chat when Enter saves the name', async () => {
+    app = await renderApp();
+    const input = screen.getByPlaceholderText('Enter a name...');
+
+    fireEvent.change(input, { target: { value: 'Player 1' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(document.querySelector('canvas')).toHaveFocus();
+  });
+
   it('does not reinitialize the game when settings are opened and closed', async () => {
     app = await renderApp();
 
